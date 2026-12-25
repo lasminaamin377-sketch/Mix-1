@@ -1,0 +1,44 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Ambil tinyalsa
+        run: git clone --depth 1 https://github.com/tinyalsa/tinyalsa /tmp/tinyalsa
+
+      - name: Rakit mixer (arm64)
+        run: |
+          CC="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang"
+          T=/tmp/tinyalsa
+          mkdir -p out
+          "$CC" -w -O2 -I$T/include $T/src/*.c src/mixer.c -o out/mixer -ldl
+          "$CC" -w -O2 -I$T/include $T/src/*.c $T/utils/tinymix.c -o out/tinymix -ldl
+
+      - name: Rakit APK
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
+          JAR="$ANDROID_HOME/platforms/android-34/android.jar"
+          mkdir -p obj
+          javac -source 8 -target 8 -bootclasspath "$JAR" -d obj app/Utama.java
+          "$BT/d8" --lib "$JAR" --min-api 26 --output . $(find obj -name '*.class')
+          "$BT/aapt" package -f -M app/AndroidManifest.xml -I "$JAR" -F tmp.apk
+          "$BT/aapt" add tmp.apk classes.dex
+          "$BT/zipalign" -f 4 tmp.apk aligned.apk
+          keytool -genkeypair -keystore kunci.jks -storepass karaoke -keypass karaoke -alias k \
+            -keyalg RSA -keysize 2048 -validity 10000 -dname CN=karaoke
+          "$BT/apksigner" sign --ks kunci.jks --ks-pass pass:karaoke --out out/KaraokeMixer.apk aligned.apk
+          rm -f out/*.idsig
+          cp scripts/*.sh out/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: karaoke-mixer
+          path: out/
