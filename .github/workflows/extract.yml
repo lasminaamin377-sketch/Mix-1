@@ -1,1 +1,33 @@
-fgh
+name: Extract zip
+
+on:
+  push:
+    paths: ['karaoke-mixer.zip']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Bongkar zip dan commit
+        run: |
+          unzip -q karaoke-mixer.zip -d /tmp/x
+          rm -rf /tmp/x/karaoke-mixer/.github   # token Actions tidak boleh mengubah workflow
+          cp -a /tmp/x/karaoke-mixer/. .
+          rm karaoke-mixer.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Extract karaoke-mixer.zip"
+          git push
+
+      - name: Jalankan build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build.yml --ref "$GITHUB_REF_NAME"
